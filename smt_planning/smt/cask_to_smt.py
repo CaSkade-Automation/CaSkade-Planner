@@ -1,7 +1,7 @@
 import json
 import time
 
-from typing import Dict, List
+from typing import Dict, List, Mapping, Optional
 
 from smt_planning.ontology_handling.query_handlers import FileQueryHandler, SparqlEndpointQueryHandler
 from smt_planning.planning_result import PlanningResultType, PlanningResult
@@ -38,8 +38,8 @@ class CaskadePlanner:
 		# IRI of the required capability that a plan is searched for
 		self.required_capability_iri = required_capability_iri
 
-	def with_file_query_handler(self, filename: str):
-		self.query_handler = FileQueryHandler(filename)
+	def with_file_query_handler(self, filename: str, import_locations: Optional[Mapping[str, str]] = None) -> None:
+		self.query_handler = FileQueryHandler(filename, import_locations)
 
 	def with_endpoint_query_handler(self, endpoint_url):
 		self.query_handler = SparqlEndpointQueryHandler(endpoint_url)

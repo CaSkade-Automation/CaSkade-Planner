@@ -1,12 +1,21 @@
-from typing import TypedDict
+from typing import Mapping, Optional, Set, TypedDict
 from rdflib import Graph, URIRef, Literal, Variable
 from rdflib.query import Result
 from rdflib.namespace import OWL
 from urllib.parse import urlparse
+from urllib.request import url2pathname
 from pathlib import Path
 import json
 import requests
 from abc import ABC, abstractmethod
+
+def _canonical_location(location: str) -> str:
+	"""Absolute file URI of a local file (given as path or file URI), the location itself otherwise."""
+	if location.startswith("file:"):
+		return Path(url2pathname(urlparse(location).path)).resolve().as_uri()
+	if Path(location).is_file():
+		return Path(location).resolve().as_uri()
+	return location
 
 class QueryHandler(ABC):
 
@@ -15,29 +24,37 @@ class QueryHandler(ABC):
 		pass
 
 class FileQueryHandler(QueryHandler):
-	def __init__(self, filename: str) -> None:
-		# Create a Graph
+	def __init__(self, filename: str, import_locations: Optional[Mapping[str, str]] = None) -> None:
+		"""Parse ``filename`` and its imports into a new graph.
+
+		``import_locations`` maps the IRI of an import to a local file that is parsed instead of the IRI,
+		e.g. for versions that are not published yet or to plan without network access.
+		"""
 		from smt_planning.smt.StateHandler import StateHandler
 		state_handler = StateHandler()
 		graph = Graph()
 		state_handler.set_graph(graph)
 
-		self._parsed = set()
+		self._import_locations: Mapping[str, str] = import_locations or {}
+		self._parsed: Set[str] = set()
 		self._parse_file(graph, filename)
 	
 	def _parse_file(self, graph: Graph, location: str) -> None:
-		"""Parse a file/IRI into ``graph`` and follow imports."""
+		"""Parse a file/IRI into ``graph`` and follow imports. Every file is parsed once, however it is referenced."""
 
-		if location in self._parsed:
+		canonical_location = _canonical_location(location)
+		if canonical_location in self._parsed:
 				return
-		self._parsed.add(location)
+		self._parsed.add(canonical_location)
 
 		graph.parse(location)
 
 		base = Path(location).parent
 		for imported in set(graph.objects(None, OWL.imports)):
 				iri = str(imported)
-				if urlparse(iri).scheme == "":
+				if iri in self._import_locations:
+					iri = self._import_locations[iri]
+				elif urlparse(iri).scheme == "":
 					iri = str((base / iri).resolve())
 				self._parse_file(graph, iri)
 
